@@ -688,6 +688,7 @@ function qStripTex(x, k, total, w, h) {
 function drawCourse() {
   for (const c of [...courseGroup.children]) {
     courseGroup.remove(c); if (c.userData.own) c.geometry?.dispose();
+    c.traverse((o) => { if (o.isSkinnedMesh) o.skeleton?.dispose(); if (o.isSprite && o.userData.ownTex) { o.material.map?.dispose(); o.material.dispose(); } }); // people waiting for a lift and their name tags are made per race
     if (c.userData.gate) c.traverse((o) => { if (!o.isMesh) return; if (o.userData.own) o.geometry.dispose(); if (o.userData.tex) { o.material.map.dispose(); o.material.dispose(); } });
   }
   course.quiz.forEach((x, k) => drawSplit(x, k, course.quiz.length));
@@ -703,7 +704,7 @@ function drawCourse() {
   for (const p of course.picks) {
     const lane = ribbon(p.i - PICK_LEN, p.i + 2, (k) => HW[k] - 3.8, (k) => HW[k] - 0.7, (k) => roadY(k) + 0.03, bayMat); lane.userData.own = true; courseGroup.add(lane);
     const g = new THREE.Group(), off = HW[p.i] + (onLand(p.i) ? 1.2 : -0.3); g.position.copy(at(p.i, off, onLand(p.i) ? 0.16 : RY[p.i])); g.rotation.y = headingAt(p.i) - Math.PI / 2;
-    g.add(new THREE.Mesh(beamGeo, beamMat)); const tag = nameTag(`Pick up ${p.name}`, "#22c55e"); tag.scale.set(16, 3, 1); tag.position.y = 8; g.add(tag);
+    g.add(new THREE.Mesh(beamGeo, beamMat)); const tag = nameTag(`Pick up ${p.name}`, "#22c55e"); tag.userData.ownTex = true; tag.scale.set(16, 3, 1); tag.position.y = 8; g.add(tag);
     const stand = new THREE.Group(); stand.add(new THREE.Mesh(shirtGeo, soft("#1d4ed8")), new THREE.Mesh(skinGeo, soft("#8a5a3c", true))); g.add(stand);
     person("woman").then((a) => { if (!g.parent) return; g.remove(stand); a.play("wave"); a.object.rotation.y = Math.PI; g.add(a.object); p.actor = a; }).catch(() => {});
     courseGroup.add(g); p.mesh = g; p.lane = lane;
@@ -1310,6 +1311,16 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// If the graphics card drops the 3D view (too heavy for this device), don't keep racing blind: say so and reload one quality step lighter.
+renderer.domElement.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault(); hold = true; try { sound.idle(); } catch {} for (const k in keys) keys[k] = false;
+  const order = ["high", "medium", "low"], next = order[Math.min(2, order.indexOf(pipe.tier) + 1)];
+  store.set("wg-quality", next);
+  const d = document.createElement("div"); d.setAttribute("role", "alert");
+  d.style.cssText = "position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:rgba(15,23,42,.72);color:#fff;font:600 17px/1.45 system-ui,sans-serif;text-align:center;padding:24px";
+  d.innerHTML = `<div style="max-width:420px"><b style="font-size:20px">The graphics stopped on this device</b><br>Reloading the game at ${next === "low" ? "the lightest" : "a lighter"} quality… You can change it later with Q.</div>`;
+  document.body.append(d); setTimeout(() => location.reload(), 2500);
+});
 document.addEventListener("visibilitychange", () => { if (document.hidden) sound.idle(); });
 
 // Test helpers: step the game without the animation loop (for a hidden browser pane).

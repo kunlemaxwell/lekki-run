@@ -132,7 +132,7 @@
     #linkSet .fld[hidden], #topicRow[hidden], #topicNow[hidden] { display:none; }
     #capNote.warn { background:#fff7ed; border:1px solid #fdba74; color:#7c2d12; padding:10px 12px; border-radius:10px; }
     #capNote a { color:#9a3412; }
-    #friends { margin-top:10px; } #friends summary { cursor:pointer; font-weight:600; } #linkSet { margin-top:8px; }
+    #friends { margin-top:12px; } #friends > summary { list-style:none; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; padding:12px 16px; border-radius:12px; border:2px solid #2563eb; background:#eff6ff; color:#1d4ed8; font-weight:800; font-size:16px; text-align:center; } #friends > summary::-webkit-details-marker { display:none; } #friends > summary small { font-weight:500; font-size:13px; color:#334155; } #friends[open] > summary { margin-bottom:8px; } #friends > summary:focus-visible { outline:3px solid #f59e0b; outline-offset:2px; } #linkSet { margin-top:8px; }
     .note { font-size:12px; color:var(--muted); margin:4px 0 !important; }
     .btn.ghost { background:#e2e8f0; color:var(--ink); } .or { font-size:12px; margin:12px 0 0 !important; } #solo .btn { margin-top:4px; font-size:13px; }
     @media (max-width:640px), (pointer:coarse) { #spec { bottom:auto; top:250px; right:10px; max-height:30vh; } #items { bottom:92px; left:10px; transform:none; max-width:190px; justify-content:flex-start; } #items small { display:none; } }
@@ -258,7 +258,7 @@
       <button class="btn ghost" id="toLobby" type="button" hidden>Back to the lobby</button>
       <div id="solo"><p class="or">A solo race against computer drivers. Your best times are kept on this device.</p>
         <details id="friends" hidden>
-          <summary>Play with friends</summary>
+          <summary>Play with friends<small>Make a link, send it, and race each other on the same road</small></summary>
           <p id="fNote" class="note"></p>
           <label class="fld">How many players <select id="fCap"></select></label>
           <button class="btn ghost" id="fMake" type="button">Make a group link</button>

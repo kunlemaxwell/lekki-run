@@ -12,7 +12,7 @@ const CleanShader = { uniforms: { tDiffuse: { value: null } }, vertexShader: "va
   fragmentShader: "uniform sampler2D tDiffuse; varying vec2 vUv; float ok(float v){ return (v >= 0.0 && v <= 60.0) ? v : (v > 60.0 ? 60.0 : 0.0); } void main(){ vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(ok(c.r), ok(c.g), ok(c.b), 1.0); }" };
 
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
-export const TIERS = { high: { pr: 2, shadow: 2048, post: true, msaa: 4 }, medium: { pr: 1.25, shadow: 1024, post: true, msaa: 0 }, low: { pr: 1, shadow: 0, post: false, msaa: 0 } };
+export const TIERS = { high: { pr: 1.5, shadow: 2048, post: true, msaa: 4 }, medium: { pr: 1.25, shadow: 1024, post: true, msaa: 0 }, low: { pr: 1, shadow: 0, post: false, msaa: 0 } };
 const ORDER = ["high", "medium", "low"];
 
 // ── renderer pipeline ──
