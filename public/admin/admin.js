@@ -5,7 +5,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 const fmtTime = (ms) => (ms == null ? "—" : `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, "0")}`);
 const ago = (t) => { if (!t) return "never"; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
-const BLOCKER_NAMES = { bug: "Bugs", lazy: "Lazy employee", negative: "Negative employee", roadworks: "Roadworks", traffic: "Traffic jam" };
+const BLOCKER_NAMES = { bug: "Potholes", lazy: "Broken-down cars", negative: "Flooded roads", roadworks: "Roadworks", traffic: "Traffic jam" };
 const EVERY = [["random", "Random spots"], ["0.5", "Every 0.5 km"], ["1", "Every 1 km"], ["2", "Every 2 km"], ["3", "Every 3 km"]];
 
 // ── key from the link ──

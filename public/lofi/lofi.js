@@ -575,7 +575,7 @@ function drawPeople(dt, ci) {
 const courseGroup = new THREE.Group(); scene.add(courseGroup);
 const emoji = (ch, bg) => canvasTex(128, 128, (g) => { g.fillStyle = bg; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.lineWidth = 6; g.strokeStyle = "#fff"; g.stroke(); g.font = "72px system-ui, 'Apple Color Emoji', 'Segoe UI Emoji'"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(ch, 64, 70); }, { repeat: false });
 const hazTex = Object.fromEntries(Object.entries(HAZARDS).map(([k, h]) => [k, new THREE.SpriteMaterial({ map: emoji(h.icon, "#7f1d1d"), depthWrite: false })]));
-// A big red label over each slow-down, readable from far away: "BUG!", "LAZY EMPLOYEE", ...
+// A big red label over each slow-down, readable from far away: "POTHOLE", "ROADWORKS", ...
 const hazLabel = Object.fromEntries(Object.entries(HAZARDS).map(([k, h]) => {
   const t = h.label.toUpperCase(), m = document.createElement("canvas").getContext("2d"); m.font = "900 150px system-ui, sans-serif";
   const cw = Math.ceil(m.measureText(t).width + 120), tex = canvasTex(cw, 200, (g) => {
@@ -744,6 +744,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyN") toggleSound();
   if (e.code === "KeyB") toggleMusic();
   if (e.code === "KeyQ") pipe.nextTier();
+  if (e.code === "KeyP" || (e.code === "Escape" && isPaused())) setPaused(e.code === "Escape" ? false : !isPaused());
 });
 addEventListener("contextmenu", (e) => { if (e.target.closest?.("#touch, canvas")) e.preventDefault(); });
 addEventListener("keyup", (e) => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; });
@@ -757,8 +758,8 @@ for (const b of document.querySelectorAll("#touch button")) {
 function toggleMap(force) {
   const closed = force ?? !$("mapWrap").classList.contains("closed");
   $("mapWrap").classList.toggle("closed", closed);
-  $("mapBtn").textContent = closed ? "Show map (M)" : "Hide map (M)"; $("mapBtn").setAttribute("aria-expanded", String(!closed));
-  store.set("lofi-map", closed ? "closed" : "open");
+  $("mapBtn").textContent = closed ? "🗺" : "Hide map (M)"; $("mapBtn").setAttribute("aria-expanded", String(!closed)); $("mapBtn").setAttribute("aria-label", closed ? "Show map (M)" : "Hide map (M)");
+  store.set("lofi-map2", closed ? "closed" : "open");
 }
 function toggleFocus(force) {
   const on = force ?? !document.body.classList.contains("focus");
@@ -767,7 +768,33 @@ function toggleFocus(force) {
 $("mapBtn").onclick = () => toggleMap();
 $("focusBtn").onclick = () => toggleFocus(true);
 $("exitFocus").onclick = () => toggleFocus(false);
-toggleMap(store.get("lofi-map") === "closed");
+toggleMap(store.get("lofi-map2") !== "open"); // the map starts hidden: a small button at the bottom right
+// Settings (full screen, sound, music, volume, quality) live behind the gear
+function toggleGear(force) { const open = force ?? $("keys").hidden; $("keys").hidden = !open; $("gearBtn").setAttribute("aria-expanded", String(open)); }
+$("gearBtn").onclick = () => toggleGear();
+addEventListener("pointerdown", (e) => { if (!$("keys").hidden && !e.target.closest("#keys, #gearBtn")) toggleGear(false); });
+// The standings: the top 5, More for the top 10. Phones show the first 3 letters of each name.
+let standMore = false;
+$("standMore").onclick = () => { standMore = !standMore; standT = 0; };
+const short3 = (n) => (String(n).replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3) || "?").toUpperCase();
+// ── pause: solo races, and races from a game link (one player pauses for everyone; only they carry on). Never in admin races.
+let pausedSolo = false;
+const isPaused = () => (net ? !!room?.pausedBy && room.phase === "racing" : pausedSolo);
+const canPause = () => (net ? !!room && !room.managed && room.phase === "racing" && myId in (room.grid || {}) && racing : state === "count" || state === "race");
+function setPaused(on) {
+  if (net) { if (on && room?.pausedBy) return; net.send({ t: "pause", on }); return; }
+  if (on && !canPause()) return; pausedSolo = on; if (on) { sound.idle(); for (const k in keys) keys[k] = false; } drawPause();
+}
+function drawPause() {
+  $("pauseBtn").hidden = !(canPause() || isPaused()); const p = isPaused();
+  $("pauseBtn").textContent = p ? "▶" : "⏸"; $("pauseBtn").setAttribute("aria-label", p ? "Carry on (P)" : "Pause (P)");
+  $("paused").hidden = !p; if (!p) return;
+  const mine = !net || room.pausedBy === myId;
+  $("pausedText").textContent = mine ? "Paused" : `${room.pausedName || "A player"} paused the race`;
+  $("resumeBtn").hidden = !mine;
+}
+$("pauseBtn").onclick = () => setPaused(!isPaused());
+$("resumeBtn").onclick = () => setPaused(false);
 
 // ── sound, crash effects ──
 const sound = new Sound(), sparks = createSparks(scene);
@@ -973,7 +1000,7 @@ $("musKind").onchange = () => { soloOpt.kind = $("musKind").value; store.set("wg
 $("musOrder").onchange = () => { soloOpt.order = $("musOrder").value === "shuffle" ? "shuffle" : "list"; store.set("wg-morder", soloOpt.order); buildSeq(); };
 function showBest() { $("ovBest").textContent = !net && best() ? `Your best on this length: ${fmt(best())}` : ""; }
 function startSolo() {
-  lenNow = raceLen; if (soloOpt.order === "shuffle") buildSeq(); /* a new order each race */ setupRace({ seed: 1 + Math.floor(Math.random() * 1e6), len: raceLen, set: soloSettings() }); rt = -3; state = "count"; lastSec = -1; lastBeep = 9; shake = 0; myDone = 0;
+  lenNow = raceLen; if (soloOpt.order === "shuffle") buildSeq(); /* a new order each race */ setupRace({ seed: 1 + Math.floor(Math.random() * 1e6), len: raceLen, set: soloSettings() }); rt = -3; state = "count"; lastSec = -1; lastBeep = 9; shake = 0; myDone = 0; pausedSolo = false; soloWall = performance.now();
   $("overlay").hidden = true; camSnap = true; sound.start(); startMusic();
 }
 $("go").onclick = () => { sound.start(); if (!net) return startSolo(); if (room && room.hostId === myId) net.send({ t: "start", laps: LENGTHS[raceLen].laps }); };
@@ -1040,7 +1067,8 @@ function onRoom(r, you) {
     if (key !== lobbyKey) { lobbyKey = key; setupRace({ seed: Number(r.seed) || 1, len, set: r.lekki || DEFAULT_SETTINGS, questions: r.questions, managed: r.managed || r.noQuiz }); }
   }
   if (r.phase === "results" && r.results?.[0]?.cats && boardSeen !== r.raceId) { boardSeen = r.raceId; showBoard(r.results, myId); }
-  drawLobby();
+  if (isPaused()) { sound.idle(); for (const k in keys) keys[k] = false; }
+  drawPause(); drawLobby();
 }
 // Each sample carries the time the other driver's browser took it (c[9]); older servers didn't send it, so fall back to the snapshot time.
 function onSnap(cars, now) { for (const c of cars) { const o = others.get(c[0]); if (!o) continue; const t = c[9] || now, b = o.buf; if (b.length && t <= b[b.length - 1].t) continue; b.push({ t, x: c[1], z: c[2], h: c[3], s: c[4], p: c[5], y: c[7], sc: c[8] }); if (b.length > 16) b.shift(); } }
@@ -1072,17 +1100,21 @@ function hitOthers() {
     if (along > 0 && Math.abs(side) < 1.5 && car.v > o.s) { const dv = car.v - o.s; car.v = o.s; if (dv > 4 && bumpWait <= 0) { bumpWait = 0.5; crash(Math.min(0.5, dv / 40)); } }
   }
 }
-function finishMe() {
-  myDone = rt; sound.idle(); racing = false; state = "done";
+// A solo race ends after its time limit (pauses included), so a game left open doesn't run on.
+let soloWall = 0; const SOLO_LIMIT = () => ({ short: 8, medium: 8, full: 12, long: 18 })[lenNow] || 12;
+function timeUp() { finishMe(true); }
+function finishMe(late = false) {
+  myDone = late ? 0 : rt; sound.idle(); racing = false; state = "done"; pausedSolo = false; drawPause();
   // Reaching the finish first doesn't make you the winner: points from every category decide it, shown when the race ends.
   if (net) { net.send({ t: "finish", time: Math.round(rt * 1000), score: P.points, ev: P.ev }); watch = [...others.values()].find((o) => !o.done)?.id || others.keys().next().value || null; banner(`You made it to the finish!<small>Final scores when the race ends · watching the others</small>`, 4500); drawSpec(); return; }
-  const prev = best(); if (!prev || rt < prev) store.set(bestKey(), rt.toFixed(2));
+  const prev = best(); if (!late && (!prev || rt < prev)) store.set(bestKey(), rt.toFixed(2));
   // Solo practice: score you and the computer drivers the same way the server scores a real race.
   const done = [{ id: "me", t: rt }, ...[...others.values()].filter((o) => o.done).map((o) => ({ id: o.id, t: o.done }))].sort((a, b) => a.t - b.t).map((x) => x.id);
-  const s0 = LENGTHS[lenNow].start, list = [{ id: "me", name: myName || "You", color: CARS[myCar].color, place: done.indexOf("me") + 1, time: rt * 1000, progress: 1, cps: P.cps, ev: P.ev },
+  const s0 = LENGTHS[lenNow].start, list = [{ id: "me", name: myName || "You", color: CARS[myCar].color, place: late ? 0 : done.indexOf("me") + 1, time: late ? null : rt * 1000, progress: late ? Math.max(0, Math.min(1, (car.i - s0) / (road.finish - s0))) : 1, cps: P.cps, ev: P.ev },
     ...[...others.values()].map((o) => ({ id: o.id, name: o.name, color: o.col, place: done.indexOf(o.id) + 1, time: o.done ? o.done * 1000 : null, progress: Math.max(0, Math.min(1, (o.i - s0) / (road.finish - s0))), cps: [], ev: o.ev || emptyEv() }))]
     .map((x) => ({ ...x, s: scorePlayer(x) }));
   const res = rank(list).map((x, k) => ({ id: x.id, name: x.name, color: x.color, rank: k + 1, place: x.place, time: x.time, progress: x.progress, score: x.s.total, cats: { speed: x.s.speed, team: x.s.team, values: x.s.values, know: x.s.know }, detail: { ev: x.s.ev, clean: x.s.clean } }));
+  if (late) return showBoard(res, "me", { solo: true, note: `Time's up: a ${LENGTHS[lenNow].label} race ends after ${SOLO_LIMIT()} minutes. Everyone is scored by how far they got.` });
   showBoard(res, "me", { solo: true, note: (!prev || rt < prev ? "New best time! " : `Your best time: ${fmt(prev)}. `) + `You got home in ${fmt(rt)}. Computer drivers still on the road are scored by how far they got.` });
 }
 // ── the leaderboard at the end of a race ──
@@ -1196,7 +1228,7 @@ function updateView(dt, now = 0) {
   const fov = 62 + sp * 12 + (boosting ? 6 : 0); if (Math.abs(camera.fov - fov) > 0.1) { camera.fov = fov; camera.updateProjectionMatrix(); }
   carMesh.visible = (racing || !net || state === "menu") && !(camMode === 1 && state !== "menu" && racing);
   if (w && camMode === 1) w.mesh.visible = false;
-  for (const o of others.values()) { o.tag.position.set(o.x, o.y + 2.9, o.z); o.tag.visible = state !== "menu" && o.i > e.i - 150 && o.i < e.i + 900 && !(w === o && camMode === 1); }
+  for (const o of others.values()) { o.tag.position.set(o.x, o.y + 2.9, o.z); o.tag.visible = state !== "menu" && o.mesh.visible && o.i > e.i - 25 && o.i < e.i + 150 && !(w === o && camMode === 1); } // names only for cars near you (about 300 m ahead), not ones far up the road
   focus.set(e.x, e.y, e.z);
   if (state === "race" && racing) { sound.drive(car.v, CAR.max, throttle, car.hit > 0 ? 0.8 : Math.abs(steerIn) * Math.max(0, sp - 0.45) * 1.6, CARS[myCar].pitch * (boosting ? 1.12 : 1)); if (traffic.inJam(car.i) && Math.random() < dt * 0.45) sound.horn(0.04 + Math.random() * 0.08, Math.random() < 0.3); }
   else if (state === "count" && racing) sound.drive(0, CAR.max, keys.up ? 0.7 : 0, 0, CARS[myCar].pitch);
@@ -1205,13 +1237,16 @@ function updateView(dt, now = 0) {
   $("time").textContent = fmt(myDone || Math.max(0, rt));
   $("speed").innerHTML = `${Math.round((Math.abs(e.v) + (boosting ? 13 : 0)) * 3.6)} <small>km/h${boosting ? " · BOOST" : ""}</small>`;
   $("togo").textContent = `${(Math.max(0, (road.finish - e.i) * 2) / 1000).toFixed(1)} km to the finish`;
-  const s0 = LENGTHS[lenNow].start; $("bar").firstElementChild.style.width = `${Math.max(0, Math.min(100, (100 * (e.i - s0)) / (road.finish - s0)))}%`;
+  const s0 = LENGTHS[lenNow].start; $("bar").firstElementChild.style.width = $("bar2").firstElementChild.style.width = `${Math.max(0, Math.min(100, (100 * (e.i - s0)) / (road.finish - s0)))}%`;
   if ((standT -= dt) <= 0) {
     standT = 0.3; const rank = entries(), pos = rank.findIndex((r) => r.me) + 1;
     $("pos").innerHTML = pos ? `${pos}<small>/${rank.length}</small>` : `<small>watching</small>`;
-    $("stand").innerHTML = rank.slice(0, 8).map((r, k) => `<li${r.me ? ' class="me"' : ""}><i style="background:${esc(r.col)}"></i>${k + 1} ${esc(r.name)}</li>`).join("");
+    const show = rank.slice(0, standMore ? 10 : 5).map((r, k) => ({ r, k })); if (pos > show.length) show.push({ r: rank[pos - 1], k: pos - 1 }); // you are always on it
+    $("stand").innerHTML = show.map(({ r, k }) => `<li${r.me ? ' class="me"' : ""}><i style="background:${esc(r.col)}"></i><span class="n">${k + 1}</span><b class="s">${esc(r.me ? "YOU" : short3(r.name))}</b><b class="f">${esc(r.name)}</b></li>`).join("");
+    $("standMore").hidden = rank.length <= 5; $("standMore").textContent = standMore ? "Top 5" : `More (${Math.min(10, rank.length)})`; $("standMore").setAttribute("aria-expanded", String(standMore));
+    drawPause();
     $("pts").textContent = racing || myDone ? `${P.points} pts · ${P.picked} picked up · ${P.right}/${P.asked} right` : "";
-    const cut = net && room && (room.cutoff || (room.endAt && room.endAt - room.startAt < 29 * 60000)) && (state === "race" || state === "done" || state === "count");
+    const cut = net && room && room.endAt && (room.cutoff || room.endAt - net.now() < 120000) && (state === "race" || state === "done" || state === "count");
     $("clock").hidden = !cut;
     if (cut) { const left = Math.max(0, Math.ceil((room.endAt - net.now()) / 1000)); $("clock").textContent = `Race ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; $("clock").classList.toggle("late", left <= 60); if (left <= 10 && left > 0 && left !== P.beepAt) { P.beepAt = left; sound.beep(660, 0.08); } }
     const fxs = []; if (P.boost > 0) fxs.push("🚀 Boost"); if (P.shield > 0) fxs.push(`🛡️ Shield ${Math.ceil(P.shield)}s`); if (P.siren > 0) fxs.push(`🚨 Siren ${Math.ceil(P.siren)}s`); if (P.slowT > 0) fxs.push("🐢 Slowed");
@@ -1253,9 +1288,11 @@ let last = performance.now(), hold = false;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (!hold) {
-    if (net && room && state !== "menu") rt = (net.now() - room.startAt) / 1000;
-    acc += dt; while (acc >= STEP) { physics(STEP); acc -= STEP; }
-    if (net && state === "race" && racing && now - sendT > 60) { sendT = now; net.send({ t: "st", x: car.x, z: car.z, h: car.h, s: car.v, p: car.i, b: P.boost > 0 ? 1 : 0, y: car.y, sc: P.points, ts: Math.round(net.now()), fr: frac() }); }
+    const pz = isPaused();
+    if (net && room && state !== "menu") rt = ((pz ? room.pausedAt : net.now()) - room.startAt) / 1000;
+    if (!pz) { acc += dt; while (acc >= STEP) { physics(STEP); acc -= STEP; } } else acc = 0;
+    if (!net && !pz && state === "race" && performance.now() - soloWall > SOLO_LIMIT() * 60000) timeUp();
+    if (net && state === "race" && racing && !pz && now - sendT > 60) { sendT = now; net.send({ t: "st", x: car.x, z: car.z, h: car.h, s: car.v, p: car.i, b: P.boost > 0 ? 1 : 0, y: car.y, sc: P.points, ts: Math.round(net.now()), fr: frac() }); }
     updateView(dt, now); pipe.render(dt, focus);
   }
   requestAnimationFrame(frame);

@@ -1,6 +1,6 @@
 // Lekki Run scoring, shared by the game (solo practice, live points) and the server (the real results).
 // Four categories: speed (getting there, and being in front at each part of the route), teamwork (friends picked up,
-// teamwork questions), values (values questions, and keeping clear of bugs, lazy and negative employees),
+// teamwork questions), values (values questions, and keeping clear of slow-downs),
 // knowledge (knowledge questions). Speed is worth the least on purpose: finishing first with nothing else
 // loses to finishing third with the questions right and friends picked up.
 export const SCORE = {

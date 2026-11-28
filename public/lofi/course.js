@@ -1,10 +1,10 @@
 // What is on the road in a Lekki Run race: slow-downs, boost pads, item boxes and colleagues to pick up.
 // Worked out from the race seed and the race settings only, so every player gets the same course. No drawing here.
 export const HAZARDS = {
-  bug: { label: "Bug!", note: "Slowed while you fix it · −20 values", icon: "🐞", cap: 0.45, time: 2, pts: -20 },
-  lazy: { label: "Lazy employee", note: "Half speed for 3 seconds · −20 values", icon: "😴", cap: 0.5, time: 3, pts: -20 },
-  negative: { label: "Negative employee", note: "Slowed · −40 values", icon: "🙄", cap: 0.6, time: 2.5, pts: -50 },
-  roadworks: { label: "Roadworks", note: "Almost a full stop · −20 values", icon: "🚧", cap: 0.2, time: 1.2, pts: -20 },
+  bug: { label: "Pothole", note: "Slowed while you get through · −20 points", icon: "🕳️", cap: 0.45, time: 2, pts: -20 },
+  lazy: { label: "Broken-down car", note: "Half speed for 3 seconds · −20 points", icon: "🚗", cap: 0.5, time: 3, pts: -20 },
+  negative: { label: "Flooded road", note: "Slowed · −40 points", icon: "🌊", cap: 0.6, time: 2.5, pts: -50 },
+  roadworks: { label: "Roadworks", note: "Almost a full stop · −20 points", icon: "🚧", cap: 0.2, time: 1.2, pts: -20 },
 };
 export const ITEMS = {
   turbo: { name: "Turbo", icon: "🚀", note: "Speed boost for 4 seconds" },

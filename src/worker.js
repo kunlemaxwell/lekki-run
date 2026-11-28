@@ -14,6 +14,9 @@ const COUNTDOWN_MS = 4000;
 const FINISH_GRACE_MS = 150000; // with no time limit: after the first car finishes, others get 2.5 minutes (4 on the long route)
 const LONG_GRACE_MS = 240000;
 const MAX_RACE_MS = 30 * 60 * 1000;
+// Longest a race can run, pauses included, so a game left open in a browser doesn't run on (minutes, by length).
+// An admin race uses its own time limit when one is set in the admin site.
+export const RACE_LIMIT_MIN = { short: 8, medium: 8, full: 12, long: 18 };
 const CARS = CAR_IDS;
 const DEFAULT_CAR = "audi";
 const SPACINGS = [350, 500, 750, 1000, 1500, 2000];
@@ -774,8 +777,9 @@ export class Room extends DurableObject {
         await this.backToLobby();
         break;
       }
+      case "pause": { await this.setPause(me, m.on !== false); break; }
       case "finish": {
-        if (c.phase !== "racing" || !(me.id in c.grid)) return;
+        if (c.phase !== "racing" || !(me.id in c.grid) || c.pausedBy) return;
         if (c.finished.some((f) => f.id === me.id)) return;
         // The finishing order and time are the server's own (arrival here), not the player's.
         const time = Math.max(1000, Date.now() - c.startAt), st = this.statOf(me.id);
@@ -800,6 +804,7 @@ export class Room extends DurableObject {
 
   async webSocketClose(ws) {
     const me = ws.deserializeAttachment();
+    if (me && this.cfg?.pausedBy === me.id && !this.socketFor(me.id, ws)) { this.resume(); await this.persist(); } // whoever paused left: carry on
     // A driver who drops out of a running race keeps their last place on the road, so they are scored where they stopped.
     if (me && !this.socketFor(me.id, ws) && this.cfg?.phase !== "racing" && this.cfg?.phase !== "countdown") this.live.delete(me.id);
     this.broadcastRoom();
@@ -867,7 +872,9 @@ export class Room extends DurableObject {
     c.phase = "countdown";
     c.autoAt = 0;
     c.startAt = Date.now() + COUNTDOWN_MS;
-    c.endAt = c.startAt + (this.cutoffMs() || MAX_RACE_MS); // the time limit set in the admin site, else 30 minutes
+    c.endAt = c.startAt + (this.cutoffMs() || (RACE_LIMIT_MIN[this.raceLength()] || 30) * 60000); // the admin site's time limit, else the limit for the length
+    c.hardEnd = c.endAt; // pauses never push the end past this
+    c.pausedBy = null; c.pausedAt = 0; c.pausedName = "";
     c.endedBy = null;
     c.cps = []; // per part of the route: player ids in the order they got there
     c.stats = {}; // per player: what they did (ev), how far they got (fr), finished
@@ -898,6 +905,28 @@ export class Room extends DurableObject {
     const done = new Set(c.finished.map((f) => f.id));
     if (racing.length === 0 || racing.every((p) => done.has(p.id))) await this.endRace(racing.length ? "all" : "empty");
   }
+  raceLength() { const c = this.cfg; return c.lekki?.length || ({ 1: "short", 2: "medium", 3: "full" })[c.raceLaps] || "full"; }
+  // Pause (races made from a game link only): one player pauses for everyone; only they can carry on.
+  async setPause(me, on) {
+    const c = this.cfg;
+    if (c.managed || c.phase !== "racing" || !(me.id in (c.grid || {}))) return;
+    if (on) {
+      if (c.pausedBy) return; // someone else has already paused
+      c.pausedBy = me.id; c.pausedName = me.name; c.pausedAt = Date.now();
+    } else {
+      if (!c.pausedBy || (c.pausedBy !== me.id && this.socketFor(c.pausedBy))) return; // only the one who paused (unless they left)
+      this.resume();
+    }
+    await this.persist(); this.broadcastRoom();
+  }
+  resume() {
+    const c = this.cfg; if (!c.pausedBy) return;
+    const d = Math.max(0, Date.now() - c.pausedAt);
+    c.startAt += d; // race times leave the pause out
+    c.endAt = Math.min((c.endAt || c.hardEnd) + d, c.hardEnd || Infinity);
+    c.pausedBy = null; c.pausedAt = 0; c.pausedName = "";
+    this.ctx.storage.setAlarm(c.endAt);
+  }
   cutoffMs() { const m = parseInt(this.cfg?.lekki?.cutoffMin) || 0; return m > 0 ? m * 60000 : 0; }
   limits() { const l = this.cfg?.lekki; return { questions: Math.max(1, this.cfg?.questions?.length || 14), picks: l?.pickups === false ? 0 : (l?.colleagues?.length ?? 8), haz: 60 }; }
   statOf(id) { const c = this.cfg; c.stats ||= {}; return (c.stats[id] ||= { ev: emptyEv(), fr: 0, done: false }); }
@@ -922,6 +951,7 @@ export class Room extends DurableObject {
     c.phase = "results";
     c.endedBy = why; // all = everyone finished, time = the time limit, grace = minutes after the first one home, admin = ended in the admin site
     c.endedAt = Date.now();
+    c.pausedBy = null; c.pausedAt = 0; c.pausedName = "";
     c.finished = this.scoreRace(); // best first, with points per category
     await this.ctx.storage.deleteAlarm();
     if (c.link) { c.lastUsed = Date.now(); await this.ctx.storage.setAlarm(c.lastUsed + LINK_DAYS * 864e5); }
@@ -966,6 +996,7 @@ export class Room extends DurableObject {
         phase: c.phase, startAt: c.startAt, raceId: c.raceId, raceLaps: c.raceLaps, autoAt: c.autoAt || 0, endAt: c.endAt || 0, cutoff: this.cutoffMs(), endedBy: c.endedBy || null,
         grid: c.grid, results: c.finished, hostId: this.hostId(),
         seed: c.seed, settings: c.settings, questions: c.questions, lekki: c.lekki || null, managed: c.managed, cap: c.managed || c.link ? c.cap : MAX_PLAYERS, dj: c.dj || null, link: !!c.link, noQuiz: !!c.noQuiz, topicName: c.topicName || "",
+        pausedBy: c.pausedBy || null, pausedName: c.pausedName || "", pausedAt: c.pausedAt || 0, hardEnd: c.hardEnd || 0,
         players: this.players()
           .sort((a, b) => a.joinedAt - b.joinedAt)
           .map(({ id, name, car, color }) => ({ id, name, car, color })),
