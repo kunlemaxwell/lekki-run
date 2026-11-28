@@ -357,6 +357,11 @@ export class Admin extends DurableObject {
         clean(r.len, 10) || "", clean(r.who, 16) || "", clean(r.name, 18) || "");
     return { ok: true };
   }
+  deletePlays(ids) {
+    let n = 0;
+    for (const id of (Array.isArray(ids) ? ids : []).slice(0, 500)) { const k = parseInt(id); if (k > 0) n += this.sql.exec("DELETE FROM plays WHERE id = ?", k).rowsWritten; }
+    return { ok: true, deleted: n };
+  }
   playStats(days = 30) {
     this.sql.exec("DELETE FROM plays WHERE day < ?", today(-90));
     days = Math.max(1, Math.min(90, parseInt(days) || 30)); const from = today(-(days - 1));
@@ -365,7 +370,7 @@ export class Admin extends DurableObject {
       days, from,
       total: this.sql.exec(`SELECT ${cols} FROM plays WHERE day >= ?`, from).one(),
       perDay: this.sql.exec(`SELECT day, ${cols} FROM plays WHERE day >= ? GROUP BY day ORDER BY day DESC`, from).toArray(),
-      recent: this.sql.exec("SELECT at, mode, dev, secs, progress, done, players, len, name FROM plays WHERE day >= ? ORDER BY at DESC LIMIT 300", from).toArray(),
+      recent: this.sql.exec("SELECT id, at, mode, dev, secs, progress, done, players, len, name FROM plays WHERE day >= ? ORDER BY at DESC LIMIT 300", from).toArray(),
     };
   }
 

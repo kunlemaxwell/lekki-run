@@ -274,7 +274,7 @@ async function adminApi(request, env, parts) {
     return json({ id: newId });
   }
   let body = {};
-  if (method === "POST" || method === "PUT" || method === "PATCH") { try { body = await request.json(); } catch {} }
+  if (method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE") { try { body = await request.json(); } catch {} }
   const roomOf = (code) => env.ROOM.get(env.ROOM.idFromName(code));
   // A race keeps its own copy of its questions, so a running race never changes under the drivers. Bring that copy up to
   // date with the question bank (edited wording; deleted questions dropped). The room refuses while a race is running.
@@ -293,6 +293,7 @@ async function adminApi(request, env, parts) {
   }
   // Billboard templates: GET list, POST save (new, or {id} to update; fromCurrent = the boards as they are now),
   // POST templates/:id/apply puts it up for everyone, DELETE removes it (the pictures stay in the library).
+  if (res === "plays" && method === "DELETE") { if (!me.owner) return json({ error: "Only the owner can delete plays." }, 403); return json(await admin.deletePlays(body.ids)); }
   if (res === "plays" && method === "GET") return json(await admin.playStats(new URL(request.url).searchParams.get("days")));
   if (res === "templates") {
     if (method === "GET" && !id) return json({ templates: await admin.listTemplates(), active: await admin.activeTemplate(), groupMax: await admin.linkCap() });

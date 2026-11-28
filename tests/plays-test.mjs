@@ -63,5 +63,12 @@ check("…with their own time, a finish and the number of players", ra?.done ===
 check("The same browser in two races counts as one person", p.total.people <= p.total.plays);
 a.ws.close(); b.ws.close();
 
+// ── the owner deletes rows (test rows, say) ──
+const mine = (await admin("GET", "plays?days=7")).recent.filter((x) => x.name.startsWith(tag));
+check("Each row has an id", mine.length >= 4 && mine.every((x) => Number.isInteger(x.id)), `${mine.length} rows`);
+const del = await admin("DELETE", "plays", { ids: mine.map((x) => x.id) });
+check("The owner deletes chosen rows", del.deleted === mine.length, JSON.stringify(del));
+check("…and they are gone", !(await admin("GET", "plays?days=7")).recent.some((x) => x.name.startsWith(tag)));
+
 console.log(`${results.filter(Boolean).length}/${results.length} passed`);
 process.exit(results.every(Boolean) ? 0 : 1);
