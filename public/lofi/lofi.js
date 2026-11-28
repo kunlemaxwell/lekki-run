@@ -8,7 +8,7 @@ import { createTraffic, createRival, KINDS, ALL_JAMS, TRAFFIC_LEVELS } from "/hi
 import { buildCourse, HAZARDS, ITEMS, DEFAULT_SETTINGS, PICK_LEN, QUIZ, QCOL, rng, shuffle, SPLIT, SLOTS, slotSides, slotEnd, spread, branchOff, courseBranches, routeAt, laneNow, ROUTE_WORD, ROUTE_ARROW, CATS } from "./course.js";
 import { DEFAULT_QUESTIONS } from "./questions.js";
 import { scorePlayer, rank, emptyEv, story, SCORE } from "./score.js";
-import { joinRoom, hostKeyFor } from "./net.js";
+import { joinRoom, hostKeyFor, playerId, DEVICE } from "./net.js";
 
 const $ = (id) => document.getElementById(id);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
@@ -1000,8 +1000,9 @@ $("musKind").onchange = () => { soloOpt.kind = $("musKind").value; store.set("wg
 $("musOrder").onchange = () => { soloOpt.order = $("musOrder").value === "shuffle" ? "shuffle" : "list"; store.set("wg-morder", soloOpt.order); buildSeq(); };
 function showBest() { $("ovBest").textContent = !net && best() ? `Your best on this length: ${fmt(best())}` : ""; }
 function startSolo() {
+  reportSolo(false); // a race given up part way counts too
   lenNow = raceLen; if (soloOpt.order === "shuffle") buildSeq(); /* a new order each race */ setupRace({ seed: 1 + Math.floor(Math.random() * 1e6), len: raceLen, set: soloSettings() }); rt = -3; state = "count"; lastSec = -1; lastBeep = 9; shake = 0; myDone = 0; pausedSolo = false; soloWall = performance.now();
-  $("overlay").hidden = true; camSnap = true; sound.start(); startMusic();
+  $("overlay").hidden = true; camSnap = true; sound.start(); startMusic(); soloOpen = true;
 }
 $("go").onclick = () => { sound.start(); if (!net) return startSolo(); if (room && room.hostId === myId) net.send({ t: "start", laps: LENGTHS[raceLen].laps }); };
 $("copy").onclick = async () => { try { await navigator.clipboard.writeText(location.href); $("copy").textContent = "Link copied"; } catch { $("link").select(); } };
@@ -1103,7 +1104,18 @@ function hitOthers() {
 // A solo race ends after its time limit (pauses included), so a game left open doesn't run on.
 let soloWall = 0; const SOLO_LIMIT = () => ({ short: 8, medium: 8, full: 12, long: 18 })[lenNow] || 12;
 function timeUp() { finishMe(true); }
+// ── play stats: one short report per solo race (finished, time up, started again or left) ──
+let soloOpen = false;
+function reportSolo(done) {
+  if (net || !soloOpen) return; soloOpen = false;
+  if (rt < 5) return; // left in the first seconds: not really a game
+  const s0 = LENGTHS[lenNow].start, progress = done ? 1 : Math.max(0, Math.min(1, (car.i - s0) / (road.finish - s0)));
+  const body = JSON.stringify({ pid: playerId(), dev: DEVICE, secs: Math.round(rt), progress, done: !!done, len: lenNow, bots: soloOpt.opp, name: myName || "" });
+  try { if (!navigator.sendBeacon?.("/api/plays", new Blob([body], { type: "application/json" }))) fetch("/api/plays", { method: "POST", body, keepalive: true, headers: { "content-type": "application/json" } }).catch(() => {}); } catch {}
+}
+addEventListener("pagehide", () => { if (state === "race") reportSolo(false); });
 function finishMe(late = false) {
+  reportSolo(!late);
   myDone = late ? 0 : rt; sound.idle(); racing = false; state = "done"; pausedSolo = false; drawPause();
   // Reaching the finish first doesn't make you the winner: points from every category decide it, shown when the race ends.
   if (net) { net.send({ t: "finish", time: Math.round(rt * 1000), score: P.points, ev: P.ev }); watch = [...others.values()].find((o) => !o.done)?.id || others.keys().next().value || null; banner(`You made it to the finish!<small>Final scores when the race ends · watching the others</small>`, 4500); drawSpec(); return; }

@@ -173,3 +173,13 @@ p.big { font-size: 22px; margin: 0; }
 .tpl { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
 .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; background:var(--line, #e2e8f0); color:inherit; }
 .badge.ok { background:#dcfce7; color:#14532d; }
+/* Plays page */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.stats > div { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.stats strong { font-size: 1.5rem; line-height: 1.2; }
+.stats span { font-size: .85rem; color: var(--muted, #555); }
+.h3 { font-size: 1rem; margin: 6px 0 0; }
+.pbar { display: grid; grid-template-columns: 90px 1fr auto; gap: 10px; align-items: center; }
+.pbar b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tblwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tblwrap td { white-space: nowrap; }

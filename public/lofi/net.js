@@ -11,10 +11,12 @@ export async function createRoom(name) {
 }
 export function hostKeyFor(code) { try { return JSON.parse(store.get("wg-host-" + code) || '""'); } catch { return ""; } }
 // me: { name, car, color }. on: { room(room), snap(cars, now), closed(reason) }
+// phone, tablet or computer: shown in the admin site's play stats
+export const DEVICE = typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches ? (Math.min(screen.width, screen.height) < 600 ? "phone" : "tablet") : "computer";
 export function joinRoom(code, me, on) {
   let ws = null, offset = 0, synced = false, you = null, tries = 0, dead = false;
   const open = () => {
-    const q = new URLSearchParams({ pid: playerId(), name: me.name, car: me.car, color: me.color, v: "2" }), hk = hostKeyFor(code); if (hk) q.set("hostKey", hk);
+    const q = new URLSearchParams({ pid: playerId(), name: me.name, car: me.car, color: me.color, v: "2", dev: DEVICE }), hk = hostKeyFor(code); if (hk) q.set("hostKey", hk);
     ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/rooms/${code}/ws?${q}`);
     ws.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch { return; }

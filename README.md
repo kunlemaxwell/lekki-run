@@ -9,11 +9,11 @@ You can run it for your own company, school or event, with your own pictures on 
 ## What you get
 
 - **Solo races** against 0 to 10 computer drivers. Choose the length, the amount of traffic and slow-downs, and the trivia topic (or no trivia).
-- **Group links.** A player makes a link from the game page and shares it. Up to 4 players by default. A link is deleted after 7 days without use.
+- **Group links.** A player makes a link from the game page and shares it. Up to 4 players by default; change it (2 to 10) in the admin site under Daily usage. A link is deleted after 7 days without use.
 - **Group races you run** from the admin site, with a lobby, a countdown, live positions and a results table.
 - **8 trivia topics with their own billboard pictures:** Nigeria, Africa, countries and capitals, chemistry, space, the human body, maths, and computers.
 - **Billboard templates.** Put your own pictures on the boards along the road, save the set as a template, and switch between templates with one click (for example a conference set and an icebreaker set).
-- **An admin site** for races, billboards and templates, questions, music, car names, race history, the daily usage limit, and other admins.
+- **An admin site** for races, billboards and templates, questions, music, car names, race history, a Plays page (every race: when, how long, phone or computer, solo / link / admin race, how far players got, with totals by day and device and a CSV download; only the name a player types is kept), the daily usage limit, and other admins.
 - **A daily request limit** that keeps you inside Cloudflare's free plan. When the limit is reached, group races pause until midnight UTC. Solo races keep working.
 
 ## Run it on your computer
@@ -55,7 +55,7 @@ No database or storage bucket needs setting up. Pictures and songs you upload ar
 ## Make it yours
 
 - **This copy's settings** live in `src/edition.js`:
-  - the most players in a group link
+  - the most players in a group link at first (the admin site can change it later)
   - the daily request limit until you change it in the admin site
   - which cars to offer
   - the "get your own copy" link shown when the day's capacity is used up

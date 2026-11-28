@@ -67,7 +67,7 @@ function dialog(title, bodyHtml, buttons) {
 }
 
 // ── routing ──
-const TITLES = { usage: "Daily usage", races: "Races", billboards: "Billboards", questions: "Question bank", music: "Music", cars: "Cars", history: "Race history", versions: "Versions", admins: "Admins" };
+const TITLES = { plays: "Plays", usage: "Daily usage", races: "Races", billboards: "Billboards", questions: "Question bank", music: "Music", cars: "Cars", history: "Race history", versions: "Versions", admins: "Admins" };
 let tab = "races", poll = null, tickAuto = null;
 function go() {
   tab = (location.hash.slice(1) || "races").split("/")[0];
@@ -76,7 +76,7 @@ function go() {
   $("pageTitle").textContent = TITLES[tab];
   document.title = `${TITLES[tab]} · Admin · Lekki Run`;
   clearInterval(poll);
-  ({ races: viewRaces, billboards: viewBillboards, questions: viewQuestions, music: viewMusic, cars: viewCars, history: viewHistory, versions: viewVersions, usage: viewUsage, admins: viewAdmins })[tab]().catch(fail);
+  ({ races: viewRaces, billboards: viewBillboards, questions: viewQuestions, music: viewMusic, cars: viewCars, history: viewHistory, versions: viewVersions, plays: viewPlays, usage: viewUsage, admins: viewAdmins })[tab]().catch(fail);
   if (innerWidth < 720) setSide(true);
 }
 addEventListener("hashchange", go);
@@ -102,12 +102,62 @@ async function viewUsage() {
       <p class="muted small">Between 500 and 90,000. A solo game uses about 5 to 40 requests (more on a player's first visit, while the pictures and songs load).</p>
       <div><button class="btn" type="submit">Save limit</button></div>
     </form>
+    <form class="card stack" id="capForm" aria-labelledby="capH">
+      <h2 id="capH" class="h2">Players per game link</h2>
+      <label class="row">Most players in a link <select id="linkCap">${Array.from({ length: u.linkCapMax - 1 }, (_, k) => k + 2).map((v) => `<option value="${v}"${v === u.linkCap ? " selected" : ""}>${v} players</option>`).join("")}</select></label>
+      <p class="muted small">For the links players make themselves on the game page to race friends. Races you make here in the admin site have their own player cap. Links already made keep their size until their maker changes it. More players in a race use more of the daily limit.</p>
+      <div><button class="btn" type="submit">Save</button></div>
+    </form>
     <section class="card stack" aria-labelledby="daysH">
       <h2 id="daysH" class="h2">Last 14 days</h2>
       ${u.days.length ? `<table class="tbl"><thead><tr><th scope="col">Day (UTC)</th><th scope="col">Requests</th><th scope="col">Solo games</th><th scope="col">After the limit</th></tr></thead>
         <tbody>${u.days.map((d) => `<tr><td>${esc(d.day)}</td><td>${n(d.n)}</td><td>${n(d.plays)}</td><td>${n(d.limited)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Nothing counted yet.</p>`}
     </section>`;
   $("limitForm").onsubmit = async (e) => { e.preventDefault(); try { await api("PUT", "usage", { limit: +$("limit").value }); toast("Daily limit saved"); viewUsage(); } catch (err) { fail(err); } };
+  $("capForm").onsubmit = async (e) => { e.preventDefault(); try { await api("PUT", "usage", { linkCap: +$("linkCap").value }); toast("Players per link saved"); viewUsage(); } catch (err) { fail(err); } };
+}
+
+// ═════════════ Plays ═════════════
+// Who played, when, on what, and for how long: one row per player per race (solo, game link or admin race), kept 90 days.
+let playDays = 30, playAll = false;
+async function viewPlays() {
+  const p = await api("GET", `plays?days=${playDays}`); if (tab !== "plays") return;
+  const t = p.total || {}, n = (v) => Number(v || 0).toLocaleString("en-GB"), pc = (a, b) => (b ? Math.round((100 * (a || 0)) / b) : 0);
+  const dur = (s) => { s = Math.round(s || 0); if (s < 60) return `${s}s`; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}h ${m}m` : `${m}m ${String(s % 60).padStart(2, "0")}s`; };
+  const KIND = { solo: "Solo", link: "Game link", admin: "Admin race" }, DEV = { phone: "📱 Phone", tablet: "📱 Tablet", computer: "💻 Computer" }, LEN = { short: "Short", medium: "Medium", full: "Full", long: "Long" };
+  const when = (ms) => new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const bar = (label, v) => `<div class="pbar"><span>${label}</span><div class="meter" aria-hidden="true"><i style="width:${pc(v, t.plays)}%"></i></div><b>${n(v)} <span class="muted">(${pc(v, t.plays)}%)</span></b></div>`;
+  const rows = playAll ? p.recent : p.recent.slice(0, 50);
+  $("main").innerHTML = `
+    <div class="row" role="group" aria-label="Period">${[7, 30, 90].map((d) => `<button class="btn ${d === playDays ? "" : "ghost"}" data-days="${d}" aria-pressed="${d === playDays}">Last ${d} days</button>`).join("")}</div>
+    <section class="card stack" aria-labelledby="plH">
+      <h2 id="plH" class="h2">Last ${p.days} days</h2>
+      <div class="stats">
+        <div><strong>${n(t.plays)}</strong><span>races played</span></div>
+        <div><strong>${n(t.people)}</strong><span>people (devices)</span></div>
+        <div><strong>${dur(t.plays ? t.secs / t.plays : 0)}</strong><span>average race</span></div>
+        <div><strong>${dur(t.secs)}</strong><span>time played in all</span></div>
+        <div><strong>${pc(t.done, t.plays)}%</strong><span>got to the end</span></div>
+      </div>
+      ${t.plays ? `<h3 class="h3">Devices</h3>${bar("Phone", t.phone)}${bar("Tablet", t.tablet)}${bar("Computer", t.computer)}
+      <h3 class="h3">Kind of race</h3>${bar("Solo", t.solo)}${bar("Game link", t.link)}${bar("Admin race", t.admin)}` : `<p class="muted">No races yet in this period. Races are counted from 28 November 2026.</p>`}
+      <p class="muted small">People are counted by browser: the same person on a phone and a laptop counts twice. Only the name a player types is kept, nothing else about them.</p>
+    </section>
+    ${p.perDay.length ? `<section class="card stack" aria-labelledby="pdH"><h2 id="pdH" class="h2">By day (UTC)</h2>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">Day</th><th scope="col">Races</th><th scope="col">People</th><th scope="col">Phone</th><th scope="col">Tablet</th><th scope="col">Computer</th><th scope="col">Time played</th><th scope="col">Got to the end</th></tr></thead>
+      <tbody>${p.perDay.map((d) => `<tr><td>${esc(d.day)}</td><td>${n(d.plays)}</td><td>${n(d.people)}</td><td>${n(d.phone)}</td><td>${n(d.tablet)}</td><td>${n(d.computer)}</td><td>${dur(d.secs)}</td><td>${n(d.done)}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
+    ${p.recent.length ? `<section class="card stack" aria-labelledby="rcH"><div class="row" style="justify-content:space-between"><h2 id="rcH" class="h2">Each race</h2><button class="btn ghost" id="playsCsv">Download CSV</button></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">When (your time)</th><th scope="col">Player</th><th scope="col">Kind</th><th scope="col">Device</th><th scope="col">Length</th><th scope="col">Time</th><th scope="col">How far</th><th scope="col">Players</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td>${when(r.at)}</td><td>${esc(r.name || "—")}</td><td>${KIND[r.mode] || esc(r.mode)}</td><td>${DEV[r.dev] || esc(r.dev)}</td><td>${LEN[r.len] || esc(r.len || "")}</td><td>${dur(r.secs)}</td><td>${r.done ? "Got to the end" : `${Math.round(r.progress * 100)}%`}</td><td>${n(r.players)}</td></tr>`).join("")}</tbody></table></div>
+      ${p.recent.length > 50 ? `<div><button class="btn ghost" id="playsMore">${playAll ? "Show fewer" : `Show all ${n(p.recent.length)}`}</button></div>` : ""}</section>` : ""}`;
+  for (const b of document.querySelectorAll("[data-days]")) b.onclick = () => { playDays = +b.dataset.days; viewPlays().catch(fail); };
+  if ($("playsMore")) $("playsMore").onclick = () => { playAll = !playAll; viewPlays().catch(fail); };
+  if ($("playsCsv")) $("playsCsv").onclick = () => {
+    const lines = [["When (UTC)", "Player", "Kind", "Device", "Length", "Seconds", "Got to the end", "How far %", "Players"],
+      ...p.recent.map((r) => [new Date(r.at).toISOString().slice(0, 16).replace("T", " "), r.name || "", KIND[r.mode] || r.mode, r.dev, r.len || "", r.secs, r.done ? "yes" : "no", Math.round(r.progress * 100), r.players])];
+    const blob = new Blob([lines.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `plays-last-${p.days}-days.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
 }
 
 // ═════════════ Races ═════════════

@@ -93,6 +93,7 @@ export function cleanRaceSettings(s) {
 }
 
 export const USAGE_DEFAULT = EDITION.usageDefault || 20000, USAGE_MIN = 500, USAGE_MAX = 90000;
+export const LINK_CAP_MAX = 10, PLAYS_DAY_MAX = 5000, PLAY_MODES = ["solo", "link", "admin"], PLAY_DEVS = ["phone", "tablet", "computer"];
 export const GROUP_MAX = EDITION.groupMax || 4, LINK_DAYS = 7, LINK_MAX = 300, LINK_IP_HOUR = 6;
 // What a group race costs in Cloudflare requests: each driver's game sends about 16 updates a second and Cloudflare
 // counts 20 of them as one request. Seconds per race length (with some room for the slower drivers).
@@ -121,6 +122,8 @@ export class Admin extends DurableObject {
         ended_by TEXT, questions INTEGER, players INTEGER, winner TEXT, UNIQUE (code, race_id));
       CREATE TABLE IF NOT EXISTS run_results (run_id TEXT NOT NULL, rank INTEGER NOT NULL, pid TEXT, name TEXT, car TEXT, color TEXT, place INTEGER, time_ms INTEGER, progress REAL,
         total INTEGER, speed INTEGER, team INTEGER, vals INTEGER, know INTEGER, detail TEXT, PRIMARY KEY (run_id, rank));
+      CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, day TEXT NOT NULL, mode TEXT, dev TEXT, secs INTEGER, progress REAL, done INTEGER, players INTEGER, len TEXT, who TEXT, name TEXT);
+      CREATE INDEX IF NOT EXISTS plays_day ON plays (day);
       CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, plays INTEGER NOT NULL DEFAULT 0, limited INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS board_templates (id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL, topic INTEGER NOT NULL DEFAULT 0, questions TEXT, ord INTEGER, created_at INTEGER, updated_at INTEGER);
       CREATE TABLE IF NOT EXISTS links (code TEXT PRIMARY KEY, owner TEXT NOT NULL, host_key TEXT, ip TEXT, cap INTEGER, topic TEXT, created_at INTEGER, last_used INTEGER);
@@ -329,13 +332,41 @@ export class Admin extends DurableObject {
     return {
       media, over: this.overLimit(), billboards: media ? this.billboards(code, topic?.id) : {}, songs: media ? this.playlist() : [], labels: this.catLabels(), cars: this.cars(),
       topics: this.topics(), topic: topic ? { id: topic.id, name: topic.name, questions: code ? [] : this.topicQuestions(topic.id) } : null,
-      edition: { id: EDITION.id, groupMax: GROUP_MAX, installUrl: EDITION.installUrl || "" },
+      edition: { id: EDITION.id, groupMax: this.linkCap(), installUrl: EDITION.installUrl || "" },
     };
   }
   usage() {
     this.sql.exec("DELETE FROM usage WHERE day < ?", today(-60)); // keep two months
     const days = this.sql.exec("SELECT day, n, plays, limited FROM usage ORDER BY day DESC LIMIT 14").toArray();
-    return { limit: this.usageLimit(), today: days.find((x) => x.day === today()) || { day: today(), n: 0, plays: 0, limited: 0 }, days, account: 100000 };
+    return { linkCap: this.linkCap(), linkCapMax: LINK_CAP_MAX, limit: this.usageLimit(), today: days.find((x) => x.day === today()) || { day: today(), n: 0, plays: 0, limited: 0 }, days, account: 100000 };
+  }
+
+  // ── players per game link (the links players make on the game page; admin races have their own cap) ──
+  linkCap() { const v = parseInt(this.sql.exec("SELECT v FROM meta WHERE k = 'link_cap'").toArray()[0]?.v); return Number.isFinite(v) ? Math.max(2, Math.min(LINK_CAP_MAX, v)) : GROUP_MAX; }
+  setLinkCap(v) { const n = Math.max(2, Math.min(LINK_CAP_MAX, parseInt(v) || GROUP_MAX)); this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('link_cap', ?)", String(n)); return this.usage(); }
+
+  // ── play stats: one row per player per race (solo, game link or admin race), kept 90 days ──
+  // who = a short fingerprint of the random browser id, so people can be counted without knowing who they are.
+  addPlays(rows) {
+    const d = today(); if (this.sql.exec("SELECT COUNT(*) AS n FROM plays WHERE day = ?", d).one().n >= PLAYS_DAY_MAX) return { ok: false };
+    const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+    for (const r of (Array.isArray(rows) ? rows : []).slice(0, 60))
+      this.sql.exec("INSERT INTO plays (at, day, mode, dev, secs, progress, done, players, len, who, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        Math.min(now(), parseInt(r.at) || now()), d, PLAY_MODES.includes(r.mode) ? r.mode : "solo", PLAY_DEVS.includes(r.dev) ? r.dev : "computer",
+        Math.round(num(r.secs, 0, 7200)), Math.round(num(r.progress, 0, 1) * 1000) / 1000, r.done ? 1 : 0, Math.round(num(r.players, 1, 60)) || 1,
+        clean(r.len, 10) || "", clean(r.who, 16) || "", clean(r.name, 18) || "");
+    return { ok: true };
+  }
+  playStats(days = 30) {
+    this.sql.exec("DELETE FROM plays WHERE day < ?", today(-90));
+    days = Math.max(1, Math.min(90, parseInt(days) || 30)); const from = today(-(days - 1));
+    const cols = "COUNT(*) AS plays, COUNT(DISTINCT who) AS people, SUM(dev = 'phone') AS phone, SUM(dev = 'tablet') AS tablet, SUM(dev = 'computer') AS computer, SUM(secs) AS secs, SUM(done) AS done, SUM(mode = 'solo') AS solo, SUM(mode = 'link') AS link, SUM(mode = 'admin') AS admin";
+    return {
+      days, from,
+      total: this.sql.exec(`SELECT ${cols} FROM plays WHERE day >= ?`, from).one(),
+      perDay: this.sql.exec(`SELECT day, ${cols} FROM plays WHERE day >= ? GROUP BY day ORDER BY day DESC`, from).toArray(),
+      recent: this.sql.exec("SELECT at, mode, dev, secs, progress, done, players, len, name FROM plays WHERE day >= ? ORDER BY at DESC LIMIT 300", from).toArray(),
+    };
   }
 
   // ── billboard pictures ──

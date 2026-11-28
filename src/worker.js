@@ -144,6 +144,15 @@ export default {
       const admin = env.ADMIN.get(env.ADMIN.idFromName("admin"));
       return json({ labels: await admin.catLabels() });
     }
+    // A solo race ending (or left part way): one short report for the play stats in the admin site.
+    if (parts[1] === "plays" && parts.length === 2 && request.method === "POST") {
+      let b = {}; try { b = await request.json(); } catch {}
+      const admin = env.ADMIN.get(env.ADMIN.idFromName("admin"));
+      const secs = Math.max(0, Math.min(7200, Number(b.secs) || 0)), pid = clean(b.pid, 40);
+      await admin.addPlays([{ mode: "solo", at: Date.now() - secs * 1000, dev: b.dev, secs, progress: b.progress, done: !!b.done, players: 1 + Math.max(0, Math.min(10, parseInt(b.bots) || 0)), len: b.len, name: b.name, who: pid ? (await sha256(pid)).slice(0, 12) : "" }]);
+      await admin.addUsage(1);
+      return new Response(null, { status: 204 });
+    }
     if (parts[1] === "cars" && parts.length === 2) {
       const admin = env.ADMIN.get(env.ADMIN.idFromName("admin"));
       return json({ cars: await admin.cars() });
@@ -163,7 +172,7 @@ export default {
         // A group link from the game page: up to GROUP_MAX players, one link per person, kept while it's used.
         const owner = clean(body.owner, 40);
         if (!isAdmin && !/^[a-z0-9-]{16,40}$/i.test(owner)) return json({ error: "Missing your browser id." }, 400);
-        const cap = Math.max(2, Math.min(GROUP_MAX, parseInt(body.cap) || GROUP_MAX));
+        const linkMax = await admin.linkCap(), cap = Math.max(2, Math.min(linkMax, parseInt(body.cap) || linkMax));
         const laps = Math.min(3, Math.max(1, parseInt(body.laps) || 3));
         if (!isAdmin) {
           const had = await admin.linkFor(owner);
@@ -199,7 +208,7 @@ export default {
       if (parts[3] === "settings" && request.method === "POST") {
         let body = {}; try { body = await request.json(); } catch {}
         const admin = env.ADMIN.get(env.ADMIN.idFromName("admin"));
-        const cap = body.cap !== undefined ? Math.max(2, Math.min(GROUP_MAX, parseInt(body.cap) || GROUP_MAX)) : undefined;
+        const linkMax = await admin.linkCap(), cap = body.cap !== undefined ? Math.max(2, Math.min(linkMax, parseInt(body.cap) || linkMax)) : undefined;
         let topicPatch;
         if (body.topic !== undefined) { const t = await admin.pickTopic(clean(body.topic, 20) || "none"); topicPatch = { topic: t, questions: t ? cleanQuestions((await admin.topicQuestions(t.id)) || []) : [], noQuiz: body.topic === "none" }; }
         const r = await stub.linkUpdate(clean(body.hostKey, 60), { cap, ...(topicPatch ? { questions: topicPatch.questions, noQuiz: topicPatch.noQuiz, topicName: topicPatch.topic?.name || "" } : {}) });
@@ -280,12 +289,13 @@ async function adminApi(request, env, parts) {
 
   if (res === "usage") {
     if (method === "GET") return json(await admin.usage());
-    if (method === "PUT") return json(await admin.setUsageLimit(body.limit));
+    if (method === "PUT") { if (body.linkCap !== undefined) return json(await admin.setLinkCap(body.linkCap)); return json(await admin.setUsageLimit(body.limit)); }
   }
   // Billboard templates: GET list, POST save (new, or {id} to update; fromCurrent = the boards as they are now),
   // POST templates/:id/apply puts it up for everyone, DELETE removes it (the pictures stay in the library).
+  if (res === "plays" && method === "GET") return json(await admin.playStats(new URL(request.url).searchParams.get("days")));
   if (res === "templates") {
-    if (method === "GET" && !id) return json({ templates: await admin.listTemplates(), active: await admin.activeTemplate(), groupMax: GROUP_MAX });
+    if (method === "GET" && !id) return json({ templates: await admin.listTemplates(), active: await admin.activeTemplate(), groupMax: await admin.linkCap() });
     if (method === "POST" && !id) { const r = await admin.saveTemplate(body); return json(r, r.error ? 400 : 200); }
     if (method === "PATCH" && id) { const r = await admin.saveTemplate({ ...body, id }); return json(r, r.error ? 400 : 200); }
     if (method === "POST" && id && action === "apply") { const r = await admin.applyTemplate(id); return r ? json(r) : json({ error: "That template is gone." }, 404); }
@@ -670,6 +680,7 @@ export class Room extends DurableObject {
       car: CARS.includes(url.searchParams.get("car")) ? url.searchParams.get("car") : DEFAULT_CAR,
       color: /^#[0-9a-f]{6}$/i.test(url.searchParams.get("color") || "") ? url.searchParams.get("color") : "#e63946",
       host: url.searchParams.get("hostKey") === this.cfg.hostKey,
+      dev: ["phone", "tablet", "computer"].includes(url.searchParams.get("dev")) ? url.searchParams.get("dev") : "computer",
       v: parseInt(url.searchParams.get("v")) || 1, // game version: 2 = knows the long route
       joinedAt: old ? old.deserializeAttachment()?.joinedAt ?? Date.now() : Date.now(),
     };
@@ -878,7 +889,7 @@ export class Room extends DurableObject {
     c.endedBy = null;
     c.cps = []; // per part of the route: player ids in the order they got there
     c.stats = {}; // per player: what they did (ev), how far they got (fr), finished
-    c.roster = Object.fromEntries(racers.map((p) => [p.id, { name: p.name, color: p.color, car: p.car }])); // who started, even if they drop out
+    c.roster = Object.fromEntries(racers.map((p) => [p.id, { name: p.name, color: p.color, car: p.car, dev: p.dev || "computer" }])); // who started, even if they drop out
     this.live.clear();
     await this.persist();
     await this.ctx.storage.setAlarm(c.startAt);
@@ -956,6 +967,17 @@ export class Room extends DurableObject {
     await this.ctx.storage.deleteAlarm();
     if (c.link) { c.lastUsed = Date.now(); await this.ctx.storage.setAlarm(c.lastUsed + LINK_DAYS * 864e5); }
     if (c.managed) await this.saveRun();
+    await this.savePlays();
+  }
+  // Play stats: one row per player who started, for the admin site's Plays page.
+  async savePlays() {
+    const c = this.cfg, roster = c.roster || {}, list = c.finished || [];
+    try {
+      const raceSecs = Math.max(0, ((c.endedAt || Date.now()) - c.startAt) / 1000);
+      const rows = await Promise.all(list.map(async (f) => ({ mode: c.managed ? "admin" : "link", at: c.startAt, dev: roster[f.id]?.dev, secs: f.time != null ? f.time / 1000 : raceSecs,
+        progress: f.progress, done: f.place > 0, players: list.length, len: this.raceLength(), name: f.name, who: (await sha256(String(f.id))).slice(0, 12) })));
+      if (rows.length) await this.env.ADMIN.get(this.env.ADMIN.idFromName("admin")).addPlays(rows);
+    } catch {}
   }
   // Race history (admin races): one row per run, kept in the admin store. Safe to call twice.
   async saveRun() {
