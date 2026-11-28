@@ -1,5 +1,9 @@
 # Lekki Run
 
+https://github.com/user-attachments/assets/3178704a-e225-4747-b2e1-f2b8b47b126e
+
+**[Watch the launch film on kunlemaxwell.com](https://kunlemaxwell.com/works/lekki-run#film)** (1:25). **[Play it free](https://lekkirun.kunlemaxwell.com)**.
+
 A free browser car race on real Lagos roads, from Iyana-Oworo over Third Mainland Bridge to Lekki. Trivia is part of the race: the road splits, and the right answer is the road to take.
 You can run it for your own company, school or event, with your own pictures on the billboards and your own questions.
 
