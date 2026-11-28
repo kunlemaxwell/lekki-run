@@ -1,0 +1,17 @@
+{
+  "name": "lekki-run",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node tools/setup.mjs",
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0",
+    "three": "^0.170.0",
+    "ws": "^8.18.0"
+  },
+  "description": "A free browser car race on real Lagos roads, with trivia. Run it for your own company or event.",
+  "license": "MIT"
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lekki-run",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "404-page", "run_worker_first": ["/api/*"] },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "ADMIN", "class_name": "Admin" }
+    ]
+  },
+  // Pictures and songs are kept in the game's own database, so no R2 bucket is needed (R2 needs a card on file).
+  // To use R2 instead, create a bucket and add: "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "your-bucket" }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Lobby", "Admin"] }],
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,12 @@
+// starter questions. The admin site loads them into the question bank ("Load the starter questions").
+// q = question, a = right answer, wrong = wrong answers (picked at random to fill the roads), cat = know | team | values.
+export const DEFAULT_QUESTIONS = [ { "q": "What is the capital of Nigeria?", "a": "Abuja", "wrong": [ "Lagos", "Kano" ], "cat": "know" }, { "q": "In what year did Nigeria become independent?", "a": "1960", "wrong": [ "1963", "1957" ], "cat": "know" }, { "q": "Which is the largest country in Africa by area?", "a": "Algeria", "wrong": [ "Nigeria", "DR Congo" ], "cat": "know" }, { "q": "Which is the longest river in Africa?", "a": "The Nile", "wrong": [ "The Congo", "The Niger" ], "cat": "know" }, { "q": "What is the capital of France?", "a": "Paris", "wrong": [ "Lyon", "Marseille" ], "cat": "know" }, { "q": "What is the capital of Japan?", "a": "Tokyo", "wrong": [ "Osaka", "Kyoto" ], "cat": "know" }, { "q": "What is the chemical formula of water?", "a": "H₂O", "wrong": [ "CO₂", "O₂" ], "cat": "know" }, { "q": "What is the chemical symbol for gold?", "a": "Au", "wrong": [ "Ag", "Go" ], "cat": "know" }, { "q": "Which planet is closest to the Sun?", "a": "Mercury", "wrong": [ "Venus", "Mars" ], "cat": "know" }, { "q": "Which is the largest planet?", "a": "Jupiter", "wrong": [ "Saturn", "Neptune" ], "cat": "know" }, { "q": "Which organ pumps blood round the body?", "a": "The heart", "wrong": [ "The liver", "The lungs" ], "cat": "know" }, { "q": "How many bones does an adult have?", "a": "206", "wrong": [ "106", "306" ], "cat": "know" }, { "q": "What is 7 × 8?", "a": "56", "wrong": [ "54", "64" ], "cat": "know" }, { "q": "What is the square root of 144?", "a": "12", "wrong": [ "14", "11" ], "cat": "know" }, { "q": "What does www stand for?", "a": "World Wide Web", "wrong": [ "World Web Wide", "Wide World Web" ], "cat": "know" }, { "q": "Who invented the World Wide Web?", "a": "Tim Berners-Lee", "wrong": [ "Bill Gates", "Steve Jobs" ], "cat": "know" } ];
+
+// Keep a question bank safe and small (the server applies the same limits).
+export function cleanQuestions(list) {
+  const t = (s, n) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, n);
+  return (Array.isArray(list) ? list : [])
+    .map((x) => ({ q: t(x?.q, 140), a: t(x?.a, 60), wrong: (Array.isArray(x?.wrong) ? x.wrong : []).map((w) => t(w, 60)).filter(Boolean).slice(0, 6), cat: ["know", "team", "values"].includes(x?.cat) ? x.cat : "know" }))
+    .filter((x) => x.q && x.a && x.wrong.length)
+    .slice(0, 80);
+}

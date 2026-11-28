@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Lekki Run · Free Lagos car race with trivia</title>
+  <meta name="description" content="Race the real Lagos route from Iyana-Oworo over Third Mainland Bridge to Lekki, through traffic. Free in your browser: race solo against computer drivers or with a friend, with trivia on the way.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="modulepreload" href="/vendor/three.module.min.js">
+  <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js","three/addons/":"/vendor/addons/"}}</script>
+  <style>
+    :root { --ink:#0f172a; --card:rgba(255,255,255,.92); --muted:#475569; --accent:#2563eb; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; height:100%; overflow:hidden; background:#bfdbfe; color:var(--ink); font:14px/1.3 system-ui,-apple-system,Segoe UI,sans-serif; }
+    canvas#c { display:block; width:100vw; height:100vh; touch-action:none; }
+    .hud { position:fixed; z-index:5; pointer-events:none; }
+    .card { background:var(--card); border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.18); padding:8px 12px; }
+    #top { top:10px; left:50%; transform:translateX(-50%); text-align:center; min-width:260px; }
+    #where { font-weight:800; font-size:16px; }
+    #street { color:var(--muted); font-size:12px; }
+    #bar { height:6px; background:#e2e8f0; border-radius:3px; margin-top:6px; overflow:hidden; }
+    #bar i { display:block; height:100%; width:0; background:var(--accent); }
+    #left { top:10px; left:10px; }
+    #time { font:800 22px/1 ui-monospace,Menlo,monospace; }
+    #speed { font:800 28px/1 ui-monospace,Menlo,monospace; }
+    #speed small { font-size:12px; color:var(--muted); }
+    #togo { color:var(--muted); font-size:12px; margin-top:4px; }
+    #mapWrap { right:10px; bottom:10px; pointer-events:auto; }
+    #mini { display:block; width:190px; height:190px; }
+    #mapWrap.closed #mini { display:none; }
+    .btn { pointer-events:auto; border:0; border-radius:8px; background:var(--ink); color:#fff; font:600 12px system-ui; padding:6px 10px; cursor:pointer; }
+    .btn:focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+    #mapWrap .btn { width:100%; margin-top:6px; }
+    #banner { top:30%; left:50%; transform:translate(-50%,-50%); font:900 30px/1.1 system-ui; color:#fff; text-shadow:0 3px 12px rgba(0,0,0,.5); text-align:center; opacity:0; transition:opacity .4s; }
+    #banner small { display:block; font-size:15px; font-weight:600; margin-top:6px; }
+    #banner.show { opacity:1; }
+    #wrong { top:22%; left:50%; transform:translateX(-50%); background:#dc2626; color:#fff; font-weight:800; display:none; }
+    #overlay { position:fixed; inset:0; z-index:10; display:grid; place-items:center; background:rgba(15,23,42,.45); }
+    #overlay[hidden] { display:none; }
+    #overlay:has(#soloSet:not([hidden])) { place-items:start center; } /* the setup card fills in after the start data arrives: grow downwards, never jump */
+    #overlay .card { max-width:420px; margin:16px; padding:20px; text-align:center; }
+    #overlay h1 { margin:0 0 6px; font-size:22px; }
+    #overlay p { margin:6px 0; color:var(--muted); }
+    #overlay .btn { font-size:15px; padding:10px 18px; margin-top:10px; }
+    #exitFocus { position:fixed; z-index:7; top:10px; right:10px; opacity:.75; }
+    #exitFocus:hover, #exitFocus:focus-visible { opacity:1; }
+    kbd { background:#e2e8f0; border-radius:4px; padding:1px 5px; font:600 12px ui-monospace,monospace; }
+    #keys { right:10px; top:10px; pointer-events:auto; }
+    body.focus .hud:not(#banner):not(#wrong):not(#quiz):not(#answer):not(#toasts) { display:none !important; }
+    #touch { position:fixed; inset:auto 0 0 0; z-index:6; display:none; justify-content:space-between; padding:12px; pointer-events:none; }
+    #touch div { display:flex; gap:10px; }
+    #touch button { pointer-events:auto; width:76px; height:76px; border-radius:50%; border:0; background:rgba(15,23,42,.55); color:#fff; font:800 22px system-ui; touch-action:none; }
+    /* holding a button must drive, not start text selection, the magnifier or the long-press menu */
+    #touch, #touch *, canvas#c, .hud { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+    #touch button.on { background:rgba(37,99,235,.8); }
+    @media (max-width:640px) {
+      #top { left:auto; right:10px; transform:none; min-width:0; width:calc(100% - 190px); text-align:right; }
+      #where { font-size:14px; } #street { font-size:11px; }
+      #time { font-size:18px; } #speed { font-size:22px; }
+      #keys { top:170px; left:10px; right:auto; padding:4px; } #stand { display:none; }
+      #mini { width:130px; height:130px; }
+    }
+    @media (pointer:coarse) { #touch { display:flex; } #mapWrap { bottom:96px; } #mini { width:130px; height:130px; } #keys { top:170px; left:10px; right:auto; padding:4px; } #stand { display:none; } }
+    #pos { font:900 34px/1 system-ui; margin-top:6px; } #pos small { font-size:14px; color:var(--muted); font-weight:700; }
+    #stand { list-style:none; margin:6px 0 0; padding:0; font-size:12px; } #stand li { display:flex; align-items:center; gap:6px; padding:1px 0; color:var(--muted); }
+    #stand li.me { color:var(--ink); font-weight:800; } #stand i, .pick i { width:10px; height:10px; border-radius:50%; border:1px solid rgba(0,0,0,.35); flex:none; }
+    #pts { font-weight:700; font-size:12px; margin-top:2px; }
+    #jam { top:22%; left:50%; transform:translateX(-50%); background:#f59e0b; color:#111; font-weight:800; }
+    #keys { display:flex; flex-direction:column; gap:6px; }
+    #overlay .card { max-width:640px; max-height:calc(100vh - 32px); overflow:auto; }
+    .picks { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:6px; margin:8px 0; }
+    .pick { display:grid; grid-template-columns:auto 1fr; gap:0 8px; align-items:center; text-align:left; border:2px solid #cbd5e1; background:#fff; border-radius:8px; padding:6px 8px; cursor:pointer; font:inherit; color:var(--ink); }
+    .pick small { grid-column:2; color:var(--muted); font-size:11px; } .pick.len { grid-template-columns:1fr; } .pick.len small { grid-column:1; }
+    #cars { grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); }
+    .pick.car b { font-size:13px; }
+    .pick.car img { grid-column:1 / -1; width:100%; height:auto; aspect-ratio:5 / 3; object-fit:contain; border-radius:6px; background:linear-gradient(#f1f5f9,#e2e8f0); margin-bottom:4px; }
+    .pick[aria-pressed="true"] { border-color:var(--accent); background:#eff6ff; } .pick:focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+    #overlay h2 { font-size:13px; margin:12px 0 0; text-align:left; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+    .res { text-align:left; margin:8px auto; max-width:260px; padding-left:22px; } .res .me { font-weight:800; color:var(--ink); }
+    #credits { font-size:11px; }
+    #hint { top:22%; left:50%; transform:translateX(-50%); background:#166534; color:#fff; font-weight:800; text-align:center; max-width:90vw; }
+    #quiz { top:64px; left:50%; transform:translateX(-50%); width:min(520px,60vw); text-align:center; padding:8px 10px; } /* high up, so the road and the big signs stay in view */
+    #quiz[hidden] { display:none; } #quiz b { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); } #quiz p { margin:4px 0 8px; font:800 18px/1.25 system-ui; }
+    #quiz .ans { display:flex; gap:6px; } #quiz .ans span { flex:1; background:var(--c); color:#fff; border-radius:8px; padding:6px; font-weight:700; font-size:14px; line-height:1.2; border:3px solid transparent; opacity:.85; }
+    #quiz .ans span.on { border-color:#fff; box-shadow:0 0 0 3px var(--c); opacity:1; } #quiz .ans i { display:block; font-style:normal; font-weight:900; font-size:18px; } #quiz small { display:block; margin-top:6px; color:var(--muted); font-size:11px; }
+    @media (max-width:640px) { body.asking #keys { visibility:hidden; } #quiz { top:112px; width:94vw; } #quiz p { font-size:14px; margin:2px 0 6px; } #quiz .ans span { font-size:11px; padding:3px; } #quiz small { display:none; } }
+    #answer { top:64px; left:50%; transform:translateX(-50%); width:min(520px,60vw); text-align:center; padding:10px 12px; font:900 22px/1.2 system-ui; color:#fff; border:0; }
+    #answer[hidden] { display:none; } #answer.ok { background:#15803d; } #answer.no { background:#b91c1c; } #answer small { display:block; font:600 14px/1.3 system-ui; margin-top:4px; }
+    #toasts { right:10px; top:38%; display:flex; flex-direction:column; align-items:flex-end; gap:6px; width:min(260px,46vw); pointer-events:none; }
+    #toasts div { background:var(--card,rgba(255,255,255,.94)); color:var(--ink,#0f172a); border-radius:10px; padding:7px 11px; font:800 14px/1.25 system-ui; box-shadow:0 4px 14px rgba(0,0,0,.25); animation:tin .2s ease-out; }
+    #toasts small { display:block; font-weight:600; font-size:12px; color:var(--muted,#5b6675); }
+    @keyframes tin { from { transform:translateX(30px); opacity:0; } }
+    @media (prefers-reduced-motion:reduce) { #toasts div { animation:none; } }
+    @media (max-width:640px) { #answer { top:112px; width:94vw; font-size:17px; } #toasts { top:auto; bottom:170px; } }
+    #fx { top:84px; left:50%; transform:translateX(-50%); font-weight:700; font-size:13px; }
+    #items { bottom:12px; left:50%; transform:translateX(-50%); pointer-events:auto; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center; }
+    #items[hidden], #spec[hidden] { display:none; }
+    #items .it { border:2px solid #cbd5e1; background:#fff; border-radius:8px; padding:5px 9px; font:700 13px system-ui; color:var(--ink); cursor:pointer; display:flex; gap:5px; align-items:center; }
+    #items .it.on { border-color:var(--accent); background:#dbeafe; box-shadow:0 0 0 3px rgba(37,99,235,.3); } #items small { color:var(--muted); width:100%; text-align:center; font-size:11px; }
+    #spec { right:10px; bottom:262px; pointer-events:auto; display:flex; flex-direction:column; gap:4px; max-height:38vh; overflow:auto; padding:6px; font-size:12px; }
+    #spec span { color:var(--muted); font-weight:700; } #spec button { display:flex; align-items:center; gap:6px; border:2px solid transparent; background:#f1f5f9; border-radius:6px; padding:3px 8px; font:600 12px system-ui; color:var(--ink); cursor:pointer; text-align:left; }
+    #spec button[aria-pressed="true"] { border-color:var(--accent); background:#dbeafe; } #spec i, #players i { width:10px; height:10px; border-radius:50%; border:1px solid rgba(0,0,0,.35); flex:none; display:inline-block; }
+    #mapWrap.closed ~ #spec { bottom:60px; }
+    .fld { display:block; text-align:left; font-weight:700; font-size:13px; margin:10px 0 0; } .fld input, .linkrow input { display:block; width:100%; margin-top:4px; padding:8px 10px; border:2px solid #cbd5e1; border-radius:8px; font:inherit; color:var(--ink); background:#fff; }
+    .linkrow { display:flex; gap:6px; align-items:center; } .linkrow input { margin:0; } #overlay .linkrow .btn { margin:0; white-space:nowrap; font-size:13px; }
+    #players { list-style:none; padding:0; margin:6px 0; text-align:left; display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:4px; } #players li { display:flex; gap:6px; align-items:center; background:#f1f5f9; border-radius:6px; padding:4px 8px; font-weight:700; font-size:13px; } #players small { color:var(--muted); font-weight:500; margin-left:auto; font-size:11px; }
+    #pcount { text-transform:none; letter-spacing:0; font-weight:500; } #lobbyMsg { font-weight:700; color:var(--ink) !important; }
+    /* solo settings */
+    .rangeRow { display:flex; align-items:center; gap:10px; margin:6px 0 4px; } .rangeRow input { flex:1; accent-color:var(--accent); min-height:28px; } .rangeRow output { font-size:13px; font-weight:700; min-width:150px; text-align:right; }
+    #more { margin:10px 0 4px; border:2px solid #cbd5e1; border-radius:8px; padding:6px 10px; text-align:left; }
+    #more summary { cursor:pointer; font-weight:700; font-size:14px; padding:4px 0; } #more[open] summary { margin-bottom:4px; }
+    #more summary:focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+    .chk { display:flex; align-items:center; gap:8px; font-weight:700; font-size:13px; margin:6px 0; } .chk input { width:18px; height:18px; accent-color:var(--accent); }
+    .fld select { display:block; width:100%; margin-top:4px; padding:8px 10px; border:2px solid #cbd5e1; border-radius:8px; font:inherit; color:var(--ink); background:#fff; }
+    #soloSet .fld[hidden] { display:none; }
+    #linkSet .fld[hidden], #topicRow[hidden], #topicNow[hidden] { display:none; }
+    #capNote.warn { background:#fff7ed; border:1px solid #fdba74; color:#7c2d12; padding:10px 12px; border-radius:10px; }
+    #capNote a { color:#9a3412; }
+    #friends { margin-top:10px; } #friends summary { cursor:pointer; font-weight:600; } #linkSet { margin-top:8px; }
+    .note { font-size:12px; color:var(--muted); margin:4px 0 !important; }
+    .btn.ghost { background:#e2e8f0; color:var(--ink); } .or { font-size:12px; margin:12px 0 0 !important; } #solo .btn { margin-top:4px; font-size:13px; }
+    @media (max-width:640px), (pointer:coarse) { #spec { bottom:auto; top:250px; right:10px; max-height:30vh; } #items { bottom:92px; left:10px; transform:none; max-width:190px; justify-content:flex-start; } #items small { display:none; } }
+  #vol[hidden]{display:none}#vol{display:grid;gap:4px;padding:6px 2px 2px;min-width:180px}#vol label{display:flex;justify-content:space-between;font-size:13px;font-weight:600}#vol input{width:100%;accent-color:#2563eb}#vol small{font-size:11px;opacity:.75;max-width:200px}
+#board{position:fixed;inset:0;z-index:60;background:radial-gradient(ellipse at top,#1e3a8a 0%,#0b1020 70%);color:#fff;overflow:auto;padding:24px 16px}
+#board[hidden]{display:none}#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.bwrap{position:relative;max-width:820px;margin:0 auto}.bkick{margin:0;color:#facc15;font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:13px}
+#boardTitle{margin:4px 0 14px;font-size:clamp(28px,5vw,44px)}
+.winner{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;align-items:center;background:linear-gradient(135deg,#facc15,#f59e0b);color:#1f1300;border-radius:18px;padding:18px 20px;margin-bottom:18px;box-shadow:0 12px 40px rgba(250,204,21,.25)}
+.winner .trophy{font-size:56px;grid-row:span 3;line-height:1}.winner .wname{font-size:clamp(22px,4vw,32px);font-weight:900}.winner .wline{font-weight:600}.winner .wcats{display:flex;flex-wrap:wrap;gap:6px}
+.winner .wcats span{background:rgba(255,255,255,.55);border-radius:999px;padding:2px 10px;font-weight:700;font-size:13px}
+.lb{list-style:none;margin:0;padding:0;display:grid;gap:8px}.lb li{display:grid;grid-template-columns:44px 1fr auto;gap:4px 12px;align-items:center;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 14px;opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s}
+.lb li.in{opacity:1;transform:none}.lb li.me{border-color:#60a5fa;background:rgba(96,165,250,.18)}
+.lb .rk{font-size:22px;font-weight:900;text-align:center}.lb .nm{font-weight:800;display:flex;align-items:center;gap:8px;min-width:0}.lb .nm i{width:12px;height:12px;border-radius:50%;flex:none}
+.lb .nm small{font-weight:500;opacity:.75}.lb .tot{font-size:22px;font-weight:900}.lb .tot small{font-size:12px;font-weight:600;opacity:.75}
+.lb .bars{grid-column:2/4;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.lb .bar{font-size:12px}.lb .bar b{display:block;height:6px;border-radius:3px;background:var(--c);margin-top:3px;width:var(--w);min-width:2px}
+.bnote{opacity:.8;font-size:14px}.brow{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+@media (max-width:560px){.lb .bars{grid-template-columns:repeat(2,1fr)}.winner .trophy{font-size:40px}}
+@media (prefers-reduced-motion:reduce){.lb li{transition:none}}
+#clock{display:inline-block;margin:2px 0 4px;font-weight:800;font-size:13px;font-variant-numeric:tabular-nums;padding:2px 10px;border-radius:999px;background:#e2e8f0;color:#0f172a}#clock[hidden]{display:none}#clock.late{background:#dc2626;color:#fff}
+</style>
+</head>
+<body>
+  <canvas id="c" aria-label="3D driving view"></canvas>
+
+  <div class="hud card" id="top" role="status" aria-live="polite">
+    <div id="where">Third Mainland Bridge</div>
+    <div id="street">Iyana-Oworo → Lekki</div>
+    <div id="bar"><i></i></div>
+  </div>
+  <div class="hud card" id="left">
+    <div id="time">0:00.0</div>
+    <div id="clock" hidden role="timer"></div>
+    <div id="speed">0 <small>km/h</small></div>
+    <div id="togo">8.2 km to the finish</div>
+    <div id="pos" aria-label="Your position">1<small>/6</small></div>
+    <div id="pts">0 pts</div>
+    <ol id="stand" aria-label="Race order"></ol>
+  </div>
+  <div class="hud card" id="keys">
+    <button class="btn" id="focusBtn" title="Hide everything but the road (H)">Full screen view (H)</button>
+    <button class="btn" id="sndBtn" aria-pressed="true">Sound on (N)</button>
+    <button class="btn" id="musBtn" aria-pressed="true" hidden>Music on (B)</button>
+    <button class="btn" id="volBtn" aria-expanded="false" aria-controls="vol">Volume</button>
+    <div id="vol" hidden>
+      <label for="volSfx">Game sounds <output id="volSfxN">100%</output></label><input type="range" id="volSfx" min="0" max="100" step="5">
+      <label for="volMus">Music <output id="volMusN">100%</output></label><input type="range" id="volMus" min="0" max="100" step="5">
+      <small id="volNote">Set game sounds to 0 to hear only the music.</small>
+    </div>
+    <button class="btn" id="qBtn" title="Graphics quality. Lower it if the game feels slow.">Quality: High (Q)</button>
+  </div>
+  <div class="hud card" id="mapWrap">
+    <canvas id="mini" width="380" height="380" aria-label="Route map"></canvas>
+    <button class="btn" id="mapBtn" aria-expanded="true">Hide map (M)</button>
+  </div>
+  <button class="btn" id="exitFocus" hidden>Exit full screen view (Esc)</button>
+  <div class="hud" id="banner"></div>
+  <div class="hud card" id="wrong">Wrong way!</div>
+  <div class="hud card" id="jam" hidden>Hold-up! Find the open lane.</div>
+  <div class="hud card" id="hint" hidden></div>
+  <div class="hud card" id="quiz" hidden aria-live="polite"></div>
+  <div class="hud card" id="fx" hidden></div>
+  <div class="hud card" id="answer" hidden role="status"></div>
+  <div class="hud" id="toasts" aria-live="polite"></div>
+  <div class="hud card" id="items" hidden aria-label="Your items"></div>
+  <div class="hud card" id="spec" hidden aria-label="Choose whose car to watch"></div>
+
+  <div id="touch">
+    <div><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button></div>
+    <div><button data-k="down" aria-label="Brake">■</button><button data-k="up" aria-label="Accelerate">▲</button></div>
+  </div>
+
+  <div id="overlay">
+    <div class="card">
+      <h1 id="ovTitle">Lekki Run</h1>
+      <p id="ovText">Race from Iyana-Oworo over Third Mainland Bridge, across Lagos Island and Victoria Island, past Lekki toll gate, to the finish. Beat the traffic and take the road with the right answer.</p>
+      <p id="capNote" class="note warn" role="status" hidden></p>
+      <label class="fld">Your name <input id="pname" type="text" maxlength="18" autocomplete="nickname" placeholder="Driver"></label>
+      <div id="lobby" hidden>
+        <h2>Race link: share it with everyone who is playing</h2>
+        <div class="linkrow"><input id="link" type="text" readonly aria-label="Race link"><button class="btn" id="copy" type="button">Copy link</button></div>
+        <h2>Players <span id="pcount"></span></h2>
+        <ul id="players"></ul>
+        <p id="lobbyMsg" role="status" aria-live="polite"></p>
+        <div id="linkSet" hidden>
+          <h2>Your link's settings</h2>
+          <p id="lInfo" class="note"></p>
+          <label class="fld">Players <select id="lCap"></select></label>
+          <label class="fld" id="lTopicRow">Trivia <select id="lTopic"></select></label>
+          <button class="btn ghost" id="lSave" type="button">Save changes</button>
+          <p id="lMsg" class="note" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <h2 id="carsH">Your car</h2>
+      <div class="picks" id="cars" role="group" aria-labelledby="carsH"></div>
+      <div id="lensWrap">
+        <h2 id="lensH">Race length</h2>
+        <div class="picks" id="lens" role="group" aria-labelledby="lensH"></div>
+      </div>
+      <div id="soloSet" hidden>
+        <h2><label for="opp">Computer drivers</label></h2>
+        <div class="rangeRow"><input type="range" id="opp" min="0" max="10" step="1" aria-describedby="oppN"><output id="oppN" for="opp"></output></div>
+        <h2 id="obsH">Obstacles</h2>
+        <div class="picks" id="obs" role="group" aria-labelledby="obsH"></div>
+        <label class="fld" id="topicRow" hidden>Trivia <select id="topic"></select></label>
+        <p id="topicNow" class="note" hidden></p>
+        <details id="more">
+          <summary>More settings</summary>
+          <label class="chk"><input type="checkbox" id="musOn"> Play music</label>
+          <p id="musNone" class="note" hidden></p>
+          <label class="fld" id="musKindRow">Type of music <select id="musKind"></select></label>
+          <label class="fld" id="musOrderRow">Order of songs <select id="musOrder"><option value="list">In the playlist order</option><option value="shuffle">Shuffled</option></select></label>
+        </details>
+      </div>
+      <p><kbd>W</kbd>/<kbd>↑</kbd> drive · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> steer · <kbd>Space</kbd> choose an item · <kbd>Enter</kbd> use it<br><kbd>C</kbd> camera · <kbd>M</kbd> map · <kbd>H</kbd> full screen view · <kbd>N</kbd> sound · <kbd>B</kbd> music · <kbd>Q</kbd> quality<br>Questions: the road splits, so take the road with the right answer (keep left, straight on or keep right).</p>
+      <p id="ovBest"></p>
+      <button class="btn" id="go" type="button">Start the race</button>
+      <button class="btn ghost" id="toLobby" type="button" hidden>Back to the lobby</button>
+      <div id="solo"><p class="or">A solo race against computer drivers. Your best times are kept on this device.</p>
+        <details id="friends" hidden>
+          <summary>Play with friends</summary>
+          <p id="fNote" class="note"></p>
+          <label class="fld">How many players <select id="fCap"></select></label>
+          <button class="btn ghost" id="fMake" type="button">Make a group link</button>
+          <p id="fMsg" class="note" role="status" aria-live="polite"></p>
+        </details>
+      </div>
+      <p id="credits"><a href="/credits" target="_blank" rel="noopener">Credits for 3D models, sky and textures</a></p>
+    </div>
+  </div>
+
+  <!-- Results: the leaderboard at the end of a race -->
+  <div id="board" role="dialog" aria-modal="true" aria-labelledby="boardTitle" hidden>
+    <canvas id="confetti" aria-hidden="true"></canvas>
+    <div class="bwrap">
+      <p class="bkick" id="boardKick">Race results</p>
+      <h1 id="boardTitle">Results</h1>
+      <div class="winner" id="winner"></div>
+      <ol class="lb" id="lb" aria-label="Leaderboard"></ol>
+      <p class="bnote" id="boardNote"></p>
+      <div class="brow"><button class="btn" id="boardClose" type="button">Close</button></div>
+    </div>
+  </div>
+
+  <script type="module" src="./lofi.js"></script>
+</body>
+</html>

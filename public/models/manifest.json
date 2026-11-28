@@ -1,0 +1,87 @@
+{
+  "audi": {
+    "file": "audi.glb",
+    "len": 4.43,
+    "paint": "^body$",
+    "flip": true
+  },
+  "pickup": {
+    "file": "pickup.glb",
+    "len": 5.33,
+    "paint": "^primary$"
+  },
+  "lambo": {
+    "file": "lambo.glb",
+    "len": 4.8,
+    "flip": true
+  },
+  "suv": {
+    "file": "suv.glb",
+    "len": 4.6,
+    "flip": true
+  },
+  "prado": {
+    "file": "prado.glb",
+    "len": 4.84,
+    "paint": "^etk800$",
+    "flip": true,
+    "hide": "engine|gauges|interior",
+    "makeWheels": {
+      "size": [
+        0.39,
+        0.27
+      ],
+      "at": [
+        [
+          0.8,
+          -1.47
+        ],
+        [
+          -0.8,
+          -1.47
+        ],
+        [
+          0.8,
+          1.32
+        ],
+        [
+          -0.8,
+          1.32
+        ]
+      ]
+    },
+    "dark": "^(fary|svet)$"
+  },
+  "lexus": {
+    "file": "lexus.glb",
+    "len": 4.74,
+    "paint": "^RX_paint$",
+    "flip": true,
+    "hide": "engine|Carpet|salon|newseat",
+    "wheels": {
+      "match": "RX_tire|RX_wheel",
+      "at": [
+        [
+          0.72,
+          0.3,
+          1.28
+        ],
+        [
+          -0.72,
+          0.3,
+          1.28
+        ],
+        [
+          0.72,
+          0.3,
+          -1.25
+        ],
+        [
+          -0.72,
+          0.3,
+          -1.25
+        ]
+      ]
+    }
+  }
+}

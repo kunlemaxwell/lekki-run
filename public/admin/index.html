@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Admin · Lekki Run</title>
+  <meta name="description" content="Admin site for Lekki Run: races, questions, music, cars and admins.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./admin.css">
+  <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="app" id="app" hidden>
+    <aside class="side" id="side" aria-label="Admin menu">
+      <div class="brand"><span class="logo" aria-hidden="true">L</span><span class="label">Lekki Run<br><small>Admin</small></span></div>
+      <nav>
+        <a href="#races" data-tab="races" aria-label="Races" title="Races"><span class="ic" aria-hidden="true">🏁</span><span class="label">Races</span></a>
+        <a href="#billboards" data-tab="billboards" aria-label="Billboards" title="Billboards"><span class="ic" aria-hidden="true">🖼️</span><span class="label">Billboards</span></a>
+        <a href="#questions" data-tab="questions" aria-label="Questions" title="Questions"><span class="ic" aria-hidden="true">❓</span><span class="label">Questions</span></a>
+        <a href="#music" data-tab="music" aria-label="Music" title="Music"><span class="ic" aria-hidden="true">🎵</span><span class="label">Music</span></a>
+        <a href="#cars" data-tab="cars" aria-label="Cars" title="Cars"><span class="ic" aria-hidden="true">🚗</span><span class="label">Cars</span></a>
+        <a href="#history" data-tab="history" aria-label="History" title="History"><span class="ic" aria-hidden="true">🏆</span><span class="label">History</span></a>
+        <a href="#usage" data-tab="usage" aria-label="Daily usage" title="Daily usage"><span class="ic" aria-hidden="true">📊</span><span class="label">Daily usage</span></a>
+        <a href="#admins" data-tab="admins" aria-label="Admins" title="Admins"><span class="ic" aria-hidden="true">👥</span><span class="label">Admins</span></a>
+      </nav>
+      <div class="side-foot">
+        <span class="label" id="whoami"></span>
+        <button class="link" id="signOut" type="button" aria-label="Forget this link" title="Forget this link"><span class="ic" aria-hidden="true">⎋</span><span class="label">Forget this link</span></button>
+      </div>
+    </aside>
+    <div class="main-wrap">
+      <header class="top">
+        <button class="icon-btn" id="sideBtn" type="button" aria-controls="side" aria-expanded="true" title="Collapse menu (Ctrl/⌘ + \)">☰</button>
+        <h1 id="pageTitle">Races</h1>
+        <span class="grow"></span>
+        <span class="newver" id="newVer" role="status" hidden>New version <button class="btn small" id="newVerBtn" type="button">Reload</button></span>
+        <a class="btn ghost" href="/" target="_blank" rel="noopener">Open the game ↗</a>
+      </header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div class="gate" id="gate" hidden>
+    <div class="card">
+      <h1>Lekki Run admin</h1>
+      <p id="gateMsg">Open your private admin link to get in. If you don't have one, ask the owner to create one for you in Admins.</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="dlg" aria-labelledby="dlgTitle">
+    <form method="dialog" id="dlgForm">
+      <header><h2 id="dlgTitle"></h2><button class="icon-btn" value="cancel" type="submit" aria-label="Close" formnovalidate>✕</button></header>
+      <div id="dlgBody" class="dlg-body"></div>
+      <footer id="dlgFoot"></footer>
+    </form>
+  </dialog>
+
+  <script type="module" src="./admin.js"></script>
+</body>
+</html>
